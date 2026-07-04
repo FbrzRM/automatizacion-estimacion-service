@@ -1,0 +1,117 @@
+{
+  "proyecto": "automatizacion-estimacion-service",
+  "version": "1.0.0",
+  "fecha": "2026-07-04",
+  "commit": "ac6ef68",
+  "tests": {
+    "comando": "./gradlew test jacocoTestReport",
+    "passed": 37,
+    "total": 37,
+    "coverage": 98.03,
+    "coverage_linea": 97.52,
+    "coverage_rama": 83.33,
+    "coverage_fuente": "build/reports/jacoco/test/jacocoTestReport.xml",
+    "detalle": "37 pruebas distintas: 20 unit (EjecutivaComercialTest×9, EstimacionTest×2, CrearEstimacionUseCaseTest×3, ObtenerEjecutivaPorClienteUseCaseTest×3, EstimacionControllerTest×3), 6 integración (ClienteRepositoryAdapterIT×3, EstimacionRepositoryAdapterIT×3), 4 arquitectura (CleanArchitectureTest), 6 funcional/Cucumber (crear_estimacion×3, obtener_ejecutiva×3), 1 contexto (AutomatizacionEstimacionServiceApplicationTests). Instrucciones: 598/610 cubiertas. Umbral DoD ≥80%: CUMPLE."
+  },
+  "security": {
+    "fuente": "Análisis manual del código fuente + grep de secretos (Semgrep MCP no disponible; Semgrep CLI ejecutado con p/java + p/owasp-top-ten pero sin reglas cargadas desde el registry — resultado no confiable para Semgrep)",
+    "advertencia": "Los resultados de Semgrep CLI devolvieron rules:[] (sin SEMGREP_APP_TOKEN). El escaneo estático automático no pudo verificarse. Los hallazgos provienen del análisis manual.",
+    "critical": 0,
+    "high": 3,
+    "secrets": 0,
+    "hallazgos": [
+      {
+        "severidad": "high",
+        "tipo": "missing-authentication",
+        "archivo": "src/main/java/org/ups/automatizacionestimacion/adapter/in/web/ClienteController.java",
+        "linea": 13,
+        "descripcion": "GET /clientes/{clienteId}/ejecutiva expuesto sin autenticación. No existe spring-boot-starter-security en classpath ni SecurityFilterChain. Cualquier cliente anónimo puede invocar el endpoint."
+      },
+      {
+        "severidad": "high",
+        "tipo": "missing-authentication",
+        "archivo": "src/main/java/org/ups/automatizacionestimacion/adapter/in/web/EstimacionController.java",
+        "linea": 15,
+        "descripcion": "POST /estimaciones y GET /estimaciones/{id} expuestos sin autenticación. No existe spring-boot-starter-security en classpath ni SecurityFilterChain."
+      },
+      {
+        "severidad": "high",
+        "tipo": "exposed-admin-console",
+        "archivo": "src/main/resources/application.yaml",
+        "linea": 14,
+        "descripcion": "H2 Console habilitada (spring.h2.console.enabled: true, path: /h2-console). Expone acceso directo a la BD en memoria sin autenticación adicional. Debe estar restringida al perfil dev."
+      }
+    ]
+  },
+  "spec": "specs/001-precarga-datos-ejecutiva/spec.md",
+  "criteria": [
+    {
+      "id": "FR-001",
+      "fuente": "spec.md · FR-001 — recuperación automática de datos de ejecutiva al seleccionar cliente",
+      "status": "cumple",
+      "evidencia": "ObtenerEjecutivaPorClienteUseCaseTest.given_clienteConEjecutiva_when_obtener_then_retornaEjecutiva PASA. Cucumber 'Cliente con ejecutiva asignada devuelve datos completos' PASA. ClienteRepositoryAdapterIT.given_clienteConEjecutiva_when_findById_then_retornaClienteConEjecutiva PASA."
+    },
+    {
+      "id": "FR-002",
+      "fuente": "spec.md · FR-002 — completar campos ejecutivaComercial, departamento y oficina si cliente tiene ejecutiva",
+      "status": "cumple",
+      "evidencia": "EstimacionTest.given_clienteConEjecutiva_when_crearParaCliente_then_camposPrecargados PASA (assertions sobre nombre, departamento, oficina). CrearEstimacionUseCaseTest.given_clienteConEjecutiva_when_crear_then_estimacionPrecargada PASA. Cucumber 'Cliente con ejecutiva crea estimación con datos precargados' PASA."
+    },
+    {
+      "id": "FR-003",
+      "fuente": "spec.md · FR-003 — campos precargados deshabilitados para edición manual",
+      "status": "cumple",
+      "evidencia": "Enforced estructuralmente: CrearEstimacionRequest (openapi.yml) solo acepta clienteId; la implementación ignora campos de ejecutiva del request y los toma exclusivamente de la relación cliente-ejecutiva. EstimacionTest y CrearEstimacionUseCaseTest verifican isEjecutivaPrecargada()=true. NOTA: la respuesta 422 definida en el contrato openapi.yml es inalcanzable en la implementación actual (el request no permite pasar campos de ejecutiva), por lo que ese path de contrato no está cubierto por ningún test."
+    },
+    {
+      "id": "FR-004",
+      "fuente": "spec.md · FR-004 — campos vacíos y habilitados si cliente sin ejecutiva",
+      "status": "cumple",
+      "evidencia": "ObtenerEjecutivaPorClienteUseCaseTest.given_clienteSinEjecutiva_when_obtener_then_retornaEmpty PASA. EstimacionTest.given_clienteSinEjecutiva_when_crearParaCliente_then_camposNulos PASA (ejecutivaComercial, departamento, oficina = null; isEjecutivaPrecargada()=false). Cucumber 'Cliente sin ejecutiva crea estimación con campos vacíos' PASA."
+    },
+    {
+      "id": "FR-005",
+      "fuente": "spec.md · FR-005 — restablecer y recalcular campos al cambiar cliente",
+      "status": "cumple",
+      "evidencia": "La API es stateless: cada POST /estimaciones recalcula desde la relación del clienteId indicado. Cobertura implícita: ambas transiciones (cliente-con-ejecutiva y cliente-sin-ejecutiva) están cubiertas por pruebas unitarias, de integración y Cucumber. No existe escenario explícito 'cambio de cliente A→B', pero el comportamiento está determinado por el diseño stateless y validado por las pruebas de ambos estados."
+    },
+    {
+      "id": "FR-006",
+      "fuente": "spec.md · FR-006 — error de comunicación/dato no disponible: campos vacíos, habilitados y mensaje no bloqueante",
+      "status": "incumple",
+      "evidencia": "GlobalExceptionHandler.handleGeneral (GlobalExceptionHandler.java:23-24) tiene cobertura 0 según JaCoCo (counter INSTRUCTION missed=8, covered=0; METHOD missed=1). Este método maneja los errores generales de infraestructura (Exception genérica) — exactamente el caso de 'error de comunicación o dato no disponible' que describe FR-006. No existe ninguna prueba que simule un fallo general (e.g., RuntimeException en el repositorio) y verifique que el sistema retorna 500 con ErrorDto y no bloquea el flujo. La cobertura del caso ClienteNotFoundException (handleClienteNotFound) sí pasa, pero ese caso específico (cliente no encontrado = HTTP 404) es distinto al error de comunicación que exige FR-006."
+    },
+    {
+      "id": "FR-007",
+      "fuente": "spec.md · FR-007 — precarga solo en creación, no en edición",
+      "status": "cumple",
+      "evidencia": "El contrato openapi.yml no define ningún endpoint PUT/PATCH de estimaciones. La implementación solo expone POST /estimaciones (creación) y GET /estimaciones/{id} (consulta). Por diseño arquitectural no existe ruta de edición, por lo que la precarga no puede aplicarse a edición. Cobertura: EstimacionRepositoryAdapterIT.given_estimacionGuardada_when_findById_then_retornaEstimacion PASA (verifica que los datos persisten sin modificación al consultarlos)."
+    }
+  ],
+  "veredicto_preliminar": "BLOQUEADO",
+  "motivo": {
+    "pruebas": "PASA — 37/37 tests pasan; cobertura instrucciones 98.03%, líneas 97.52%, ramas 83.33% (umbral ≥80% cumplido).",
+    "seguridad": "PASA — critical=0, secrets=0. Se reportan 3 high (endpoints sin autenticación, consola H2 expuesta) como hallazgos informativos; no bloquean por DoD. ADVERTENCIA: escaneo Semgrep automático no pudo ejecutarse con reglas cargadas.",
+    "criterios": "BLOQUEADO — FR-006 en estado incumple. GlobalExceptionHandler.handleGeneral (líneas 23-24) tiene cobertura 0: el camino de error de comunicación/infraestructura general no está probado. El gate determina BLOQUEADO porque no todos los FR del spec.md están en cumple."
+  },
+  "acciones_requeridas": [
+    {
+      "prioridad": 1,
+      "pilar": "criterios",
+      "fr": "FR-006",
+      "accion": "Agregar prueba unitaria para GlobalExceptionHandler.handleGeneral: simular que el use case lanza una RuntimeException genérica y verificar que el handler retorna HTTP 500 con ErrorDto (campos codigo, mensaje, timestamp). Archivo: src/test/java/.../unit/usecase/ o un nuevo GlobalExceptionHandlerTest. La prueba debe hacer que JaCoCo cubra GlobalExceptionHandler.java líneas 23-24."
+    },
+    {
+      "prioridad": 2,
+      "pilar": "seguridad",
+      "fr": "N/A",
+      "accion": "Agregar spring-boot-starter-security al classpath y definir SecurityFilterChain que proteja /clientes/** y /estimaciones/**. Deshabilitar h2.console para perfiles distintos a dev. No bloquea el gate actual, pero son hallazgos high que deben resolverse antes de producción."
+    },
+    {
+      "prioridad": 3,
+      "pilar": "seguridad",
+      "fr": "N/A",
+      "accion": "Configurar SEMGREP_APP_TOKEN y re-ejecutar semgrep_scan para obtener análisis estático confiable con las reglas p/java y p/owasp-top-ten."
+    }
+  ]
+}

@@ -1,0 +1,272 @@
+openapi: "3.1.0"
+
+info:
+  title: Automatizacion Estimacion Service API
+  version: "1.0.0"
+  description: |
+    API para la automatización del proceso de estimación comercial.
+    US-01: Precarga automática de datos de ejecutiva comercial al seleccionar un cliente.
+
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Servidor de desarrollo local
+
+tags:
+  - name: clientes
+    description: Gestión de clientes y sus ejecutivas asignadas
+  - name: estimaciones
+    description: Creación y consulta de estimaciones
+
+paths:
+
+  /clientes/{clienteId}/ejecutiva:
+    get:
+      operationId: getEjecutivaPorCliente
+      summary: Obtener datos de ejecutiva asignada a un cliente
+      description: |
+        Retorna los datos de la ejecutiva comercial asignada al cliente indicado.
+        Si el cliente no tiene ejecutiva asignada, retorna 204 No Content.
+        Este endpoint es consumido por el frontend al seleccionar un cliente en el formulario
+        de nueva estimación para realizar la precarga automática.
+      tags:
+        - clientes
+      parameters:
+        - name: clienteId
+          in: path
+          required: true
+          description: Identificador único del cliente
+          schema:
+            type: integer
+            format: int64
+            example: 42
+      responses:
+        "200":
+          description: Datos de ejecutiva encontrados
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EjecutivaComercialDto"
+              example:
+                nombre: "María García López"
+                departamento: "Ventas Norte"
+                oficina: "Oficina Central Monterrey"
+        "204":
+          description: El cliente no tiene ejecutiva asignada; los campos de ejecutiva quedan vacíos y editables
+        "404":
+          description: Cliente no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDto"
+        "500":
+          description: Error interno del servidor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDto"
+
+  /estimaciones:
+    post:
+      operationId: crearEstimacion
+      summary: Crear una nueva estimación
+      description: |
+        Crea una nueva estimación para el cliente indicado.
+        Si el cliente tiene ejecutiva asignada, el sistema precarga automáticamente los campos
+        ejecutivaComercial, departamento y oficina desde la relación Cliente-Ejecutiva.
+        Los campos precargados no pueden ser sobreescritos manualmente cuando el cliente tiene ejecutiva asignada.
+      tags:
+        - estimaciones
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CrearEstimacionRequest"
+            example:
+              clienteId: 42
+      responses:
+        "201":
+          description: Estimación creada exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EstimacionDto"
+              example:
+                id: 101
+                clienteId: 42
+                ejecutivaComercial: "María García López"
+                departamento: "Ventas Norte"
+                oficina: "Oficina Central Monterrey"
+                ejecutivaPrecargada: true
+                fechaCreacion: "2026-07-04"
+        "400":
+          description: Datos de entrada inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDto"
+        "404":
+          description: Cliente no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDto"
+        "422":
+          description: |
+            Intento de sobrescribir campos precargados de ejecutiva cuando el cliente
+            tiene ejecutiva asignada (violación de regla de negocio).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDto"
+        "500":
+          description: Error interno del servidor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDto"
+
+  /estimaciones/{estimacionId}:
+    get:
+      operationId: getEstimacion
+      summary: Obtener una estimación por ID
+      tags:
+        - estimaciones
+      parameters:
+        - name: estimacionId
+          in: path
+          required: true
+          description: Identificador único de la estimación
+          schema:
+            type: integer
+            format: int64
+            example: 101
+      responses:
+        "200":
+          description: Estimación encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EstimacionDto"
+        "404":
+          description: Estimación no encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDto"
+        "500":
+          description: Error interno del servidor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDto"
+
+components:
+  schemas:
+
+    EjecutivaComercialDto:
+      type: object
+      description: Datos de la ejecutiva comercial asignada a un cliente
+      required:
+        - nombre
+        - departamento
+        - oficina
+      properties:
+        nombre:
+          type: string
+          maxLength: 150
+          description: Nombre completo de la ejecutiva comercial
+          example: "María García López"
+        departamento:
+          type: string
+          maxLength: 100
+          description: Departamento al que pertenece la ejecutiva
+          example: "Ventas Norte"
+        oficina:
+          type: string
+          maxLength: 100
+          description: Oficina física donde opera la ejecutiva
+          example: "Oficina Central Monterrey"
+
+    CrearEstimacionRequest:
+      type: object
+      description: Datos mínimos para crear una nueva estimación
+      required:
+        - clienteId
+      properties:
+        clienteId:
+          type: integer
+          format: int64
+          description: Identificador del cliente para el que se crea la estimación
+          example: 42
+
+    EstimacionDto:
+      type: object
+      description: Representación de una estimación creada
+      required:
+        - id
+        - clienteId
+        - ejecutivaPrecargada
+        - fechaCreacion
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Identificador único de la estimación
+          example: 101
+        clienteId:
+          type: integer
+          format: int64
+          description: Identificador del cliente asociado
+          example: 42
+        ejecutivaComercial:
+          type: string
+          maxLength: 150
+          nullable: true
+          description: Nombre de la ejecutiva comercial (null si cliente sin ejecutiva asignada)
+          example: "María García López"
+        departamento:
+          type: string
+          maxLength: 100
+          nullable: true
+          description: Departamento de la ejecutiva (null si cliente sin ejecutiva asignada)
+          example: "Ventas Norte"
+        oficina:
+          type: string
+          maxLength: 100
+          nullable: true
+          description: Oficina de la ejecutiva (null si cliente sin ejecutiva asignada)
+          example: "Oficina Central Monterrey"
+        ejecutivaPrecargada:
+          type: boolean
+          description: |
+            true si los campos de ejecutiva fueron precargados automáticamente;
+            false si el cliente no tenía ejecutiva asignada.
+          example: true
+        fechaCreacion:
+          type: string
+          format: date
+          description: Fecha de creación de la estimación (ISO 8601)
+          example: "2026-07-04"
+
+    ErrorDto:
+      type: object
+      description: Respuesta de error estándar
+      required:
+        - codigo
+        - mensaje
+        - timestamp
+      properties:
+        codigo:
+          type: string
+          description: Código de error interno
+          example: "CLIENTE_NO_ENCONTRADO"
+        mensaje:
+          type: string
+          description: Descripción legible del error
+          example: "No se encontró el cliente con id 42"
+        timestamp:
+          type: string
+          format: date-time
+          description: Momento en que ocurrió el error
+          example: "2026-07-04T10:30:00Z"
